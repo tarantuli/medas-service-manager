@@ -57,11 +57,9 @@ readonly class ManualBindingFinder implements CompilableParameterResolver
         return new CompiledValue($bindings[$className][$methodName][$parameter->name]);
     }
 
-    /**
-     * @param CompiledValue $compiled
-     */
     public function resolveCompiled(object $compiled): ParameterResolverResult
     {
+        /** @var CompiledValue $compiled */
         return new ParameterResolverResult(true, $compiled->value);
     }
 }

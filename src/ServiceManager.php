@@ -176,7 +176,7 @@ class ServiceManager implements ServiceManagerInterface, ResolvesLazily
         $objectInstantiator = new ($this->config->objectInstantiatorClass)(
             $this->config->parameterResolvers,
             $this->config->argumentProcessors,
-            $this->config->isDev,
+            $this->config->environment->isDev(),
         );
 
         $this->services[$this->config->objectInstantiatorClass] = $objectInstantiator;

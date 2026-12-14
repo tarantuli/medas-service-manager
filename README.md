@@ -69,13 +69,21 @@ new ServiceManager(
 
 With a persistent cache, the `ServiceConfig` (including the service mapping) is read from the cache on later requests and file scanning is skipped. The cache passed here becomes the default cache, which the framework also uses for other compiled data, such as the object instantiator's resolution plans and the entity metadata.
 
-**Development mode — aggressive error handling:**
+**The environment — development, test or production:**
 
 ```php
-$builder = new ServiceConfigBuilder(ObjectInstantiator::class, isDev: true);
+use Medas\Core\Environment;
+
+$builder = new ServiceConfigBuilder(
+    ObjectInstantiator::class,
+    errorPolicy: new AggressiveErrorPolicy(),
+    environment: Environment::fromMedasEnv(),
+);
 ```
 
-In dev mode `AggressiveErrorPolicy` is used (converts warnings and notices to exceptions) instead of `BasicErrorPolicy`, dev packages are registered, and the object instantiator checks its cached resolution plans against the source files, so constructor changes take effect without clearing the cache.
+`Environment::fromMedasEnv()` reads the `MEDAS_ENV` process variable: `dev` is `Environment::Development` (a developer's machine), `test` is `Environment::Test` (a test bootstrap sets it itself), anything else, or nothing, is `Environment::Production`. In development and tests (`$builder->isDev`), dev packages and dev dependencies are registered, and the object instantiator checks its cached resolution plans against the source files, so constructor changes take effect without clearing the cache. Only in tests are the packages of `addTestPackages()` registered. Behaviour meant for a developer's machine only, such as commands that clear data, asks for `$builder->environment === Environment::Development`.
+
+The error policy is separate: `BasicErrorPolicy` is the default in every environment. Pass `AggressiveErrorPolicy` (which turns warnings and notices into exceptions) to get it, for example only when `$builder->isDev`.
 
 **Registering packages:**
 
@@ -193,3 +201,7 @@ composer update  # runs the post-install scripts, which clear the caches
 ```
 
 **`var/dirs-to-clear/`** — file system caches (and the APCu cache's generation directory) register their directories here, so the post-install script `clear-cache-dirs.php` knows which directories to empty. Each entry is a SHA1-named file containing the directory path.
+
+## Tests
+
+The tests here need no container (`tests/Unit`, `tests/Functional/DataTreeTest.php`). The ones that need a running service manager, and so an object instantiator, are in `medas-di-tests`, next to this package, which tests both against the working copies.

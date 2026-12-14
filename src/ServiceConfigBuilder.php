@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Medas\ServiceManager;
 
-use Medas\Core\Interfaces\{
-    ErrorPolicy,
-    Package,
-    ServiceConfigBuilder as ServiceConfigBuilderInterface
+use Medas\Core\{
+    Environment,
+    Interfaces\ErrorPolicy,
+    Interfaces\Package,
+    Interfaces\ServiceConfigBuilder as ServiceConfigBuilderInterface
 };
 
 /**
@@ -28,6 +29,7 @@ class ServiceConfigBuilder implements ServiceConfigBuilderInterface
     private readonly Registry\PackageRegistry $packageRegistry;
     private readonly ErrorPolicy $errorPolicy;
     public readonly string $objectInstantiatorClass;
+    public readonly Environment $environment;
     public readonly bool $isDev;
 
     /** @var string[] */
@@ -44,17 +46,19 @@ class ServiceConfigBuilder implements ServiceConfigBuilderInterface
 
     /**
      * @param ErrorPolicy|null $errorPolicy Defaults to `BasicErrorPolicy`.
-     * @param bool             $isDev       Whether dev packages and dev dependencies are added.
+     * @param Environment      $environment Usually `Environment::fromMedasEnv()`. In development and tests, dev packages
+     *                                      and dev dependencies are added; only in tests, test packages are.
      */
     public function __construct(
         string           $objectInstantiatorClass,
         ErrorPolicy|null $errorPolicy = null,
-        bool             $isDev = false,
+        Environment      $environment = Environment::Production,
     )
     {
         $this->objectInstantiatorClass = $objectInstantiatorClass;
         $this->errorPolicy = $errorPolicy ?? new ErrorHandling\BasicErrorPolicy();
-        $this->isDev = $isDev;
+        $this->environment = $environment;
+        $this->isDev = $environment->isDev();
         $this->mappingManager = new Mapping\MappingManager();
         $this->packageRegistry = new Registry\PackageRegistry($this->mappingManager);
     }
@@ -64,7 +68,7 @@ class ServiceConfigBuilder implements ServiceConfigBuilderInterface
         return new ServiceConfig(
             objectInstantiatorClass: $this->objectInstantiatorClass,
             errorPolicy: $this->errorPolicy::class,
-            isDev: $this->isDev,
+            environment: $this->environment,
             mapping: $this->mappingManager->get(),
             packageClasses: array_keys($this->packageRegistry->all()),
             manualBindings: $this->manualBindings,
@@ -207,14 +211,15 @@ class ServiceConfigBuilder implements ServiceConfigBuilderInterface
     }
 
     /**
-     * Adds the test packages listed in an environment variable, as a comma-separated list of package classes. Class
-     * names that don't exist are skipped silently, and nothing happens when the variable isn't set.
+     * Adds the test packages listed in an environment variable, as a comma-separated list of package classes, when the
+     * environment is `Environment::Test`. Outside tests nothing is added, whatever the variable holds. Class names
+     * that don't exist are skipped silently, and nothing happens when the variable isn't set.
      *
      * Call it in the initialiser closure:
      *
      * ```php
-     * $sm = new ServiceManager(function () use ($isDev): ServiceConfigBuilder {
-     *     $config = new ServiceConfigBuilder(ObjectInstantiator::class, isDev: $isDev);
+     * $sm = new ServiceManager(function () use ($environment): ServiceConfigBuilder {
+     *     $config = new ServiceConfigBuilder(ObjectInstantiator::class, environment: $environment);
      *
      *     $config->addPackage(BackendPackage::instance());
      *     $config->addTestPackages('TEST_PACKAGES');
@@ -227,6 +232,10 @@ class ServiceConfigBuilder implements ServiceConfigBuilderInterface
      */
     public function addTestPackages(string $envName): void
     {
+        if ($this->environment !== Environment::Test) {
+            return;
+        }
+
         $testPackages = getenv($envName);
 
         if ($testPackages === false) {

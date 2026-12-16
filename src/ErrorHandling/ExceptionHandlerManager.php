@@ -17,7 +17,8 @@ use Medas\ServiceManager\{ServiceConfig, ServiceManager};
  *
  * @assumes `ServiceManager` creates it with `new` during bootstrap, before the object instantiator exists, so it
  *          can't have injected dependencies.
- * @sideEffect The constructor replaces the global exception handler.
+ * @sideEffect The constructor replaces the global exception handler. In the CLI, an uncaught exception ends the process
+ *             with exit code 255.
  * @state Resolves the handlers once, when the first exception arrives, and keeps them.
  */
 class ExceptionHandlerManager
@@ -34,7 +35,15 @@ class ExceptionHandlerManager
     {
         // This service is *not* instantiated automatically,
         // so don't add more dependencies, expecting them to be injected.
-        set_exception_handler($this->handle(...));
+        set_exception_handler(function (\Throwable $exception): void {
+            $this->handle($exception);
+
+            // PHP ends with exit code 0 after a custom exception handler, so a script that calls
+            // a failing command would take it for a success. 255 is PHP's own code for this.
+            if (PHP_SAPI === 'cli') {
+                exit(255);
+            }
+        });
     }
 
     /**

@@ -205,3 +205,11 @@ composer update  # runs the post-install scripts, which clear the caches
 ## Tests
 
 The tests here need no container (`tests/Unit`, `tests/Functional/DataTreeTest.php`). The ones that need a running service manager, and so an object instantiator, are in `medas-di-tests`, next to this package, which tests both against the working copies.
+
+## License
+
+Copyright (c) Patrick Morpey
+
+This package is licensed under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/); see the `LICENSE` file.
+In short: you may use it in any project, commercial or otherwise. If you distribute modified versions of these files,
+those files must stay under the MPL 2.0 with their copyright notices intact.

@@ -165,6 +165,81 @@ final class DataTreeTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // Lists are one value
+    // -------------------------------------------------------------------------
+    public function testMergeArrayReplacesAList(): void
+    {
+        $tree = new DataTree();
+
+        $tree->mergeArray(['a' => ['list' => ['one', 'two', 'three'], 'other' => 1]]);
+        $tree->mergeArray(['a' => ['list' => ['new']]]);
+
+        self::assertSame(['list' => ['new'], 'other' => 1], $tree->get('a'));
+        self::assertSame('new', $tree->get('a.list.0'));
+    }
+
+    public function testAnEmptyListIsAValue(): void
+    {
+        $tree = new DataTree();
+
+        $tree->mergeArray(['new' => [], 'old' => ['one']]);
+        $tree->mergeArray(['old' => []]);
+
+        self::assertTrue($tree->has('new'));
+        self::assertSame([], $tree->get('old'));
+    }
+
+    public function testAnEmptyArrayDoesNotRemoveABranch(): void
+    {
+        $tree = new DataTree();
+
+        $tree->mergeArray(['db' => ['user' => 'root']]);
+        $tree->mergeArray(['db' => []]);
+
+        self::assertSame('root', $tree->get('db.user'));
+    }
+
+    public function testMergeDefaultsDoesNotAddToAList(): void
+    {
+        $tree = new DataTree();
+
+        $tree->mergeArray(['list' => ['one']]);
+        $tree->mergeDefaults(['list' => ['a', 'b'], 'missing' => ['c']]);
+
+        self::assertSame(['one'], $tree->get('list'));
+        self::assertSame(['c'], $tree->get('missing'));
+    }
+
+    public function testAListHasOneHistory(): void
+    {
+        $tree = new DataTree();
+
+        $tree->mergeArray(['list' => ['one', 'two']], 'first.yaml');
+        $tree->mergeArray(['list' => ['three']], 'second.yaml');
+        $tree->set('list.0', 'four');
+
+        self::assertSame(['four'], $tree->get('list'));
+        self::assertSame('runtime', $tree->getSource('list.0'));
+
+        self::assertEquals([
+            new History('first.yaml', ['one', 'two']),
+            new History('second.yaml', ['three']),
+            new History('runtime', 'four'),
+        ], $tree->getHistory('list'));
+    }
+
+    public function testAListThatReplacesABranchGetsItsHistory(): void
+    {
+        $tree = new DataTree();
+
+        $tree->mergeArray(['a' => ['user' => 'root']]);
+        $tree->mergeArray(['a' => ['one']], 'second.yaml');
+
+        self::assertSame(['one'], $tree->get('a'));
+        self::assertEquals([new History('second.yaml', ['one'])], $tree->getHistory('a'));
+    }
+
+    // -------------------------------------------------------------------------
     // History
     // -------------------------------------------------------------------------
     public function testHistoryTracksWrites(): void

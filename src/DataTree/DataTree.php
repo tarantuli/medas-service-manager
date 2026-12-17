@@ -20,6 +20,9 @@ use Medas\ServiceManager\Exceptions\{HistoryNotAvailableInDataTree, IndexNotFoun
  *
  * An index can also point to a branch, which is then returned as an array.
  *
+ * Arrays with keys are merged, but a list is one value: a new list replaces the old one, also when it's shorter or
+ * empty.
+ *
  * Every write records its source, like `'defaults'` or `'runtime'`, so you can find out where a value came from.
  *
  * @state Records the history of every value until the tree is serialized. A tree restored from serialized data only
@@ -66,30 +69,55 @@ class DataTree
     {
         $path = $this->indexToPath($index);
         $values = &$this->values;
-        $history = &$this->history;
+
+        if ($this->recordsHistory) {
+            $this->recordHistory($path, new History($source, $value));
+        }
+
         $lastPath = array_pop($path);
 
         foreach ($path as $subPath) {
             if (!array_key_exists($subPath, $values)) {
                 $values[$subPath] = [];
-                $history[$subPath] = [];
             }
 
             $values = &$values[$subPath];
-            $history = &$history[$subPath];
         }
 
         $values[$lastPath] = $value;
-
-        if ($this->recordsHistory) {
-            $history[$lastPath][] = new History($source, $value);
-        }
 
         return $this;
     }
 
     /**
-     * Sets every leaf of the nested array `$values`, overwriting existing values.
+     * @param string[] $path
+     */
+    private function recordHistory(array $path, History $write): void
+    {
+        $history = &$this->history;
+
+        foreach ($path as $subPath) {
+            // A list has one history, which also gets the writes to its items
+            if ($this->isHistoryOfValue($history)) {
+                break;
+            }
+
+            $history[$subPath] ??= [];
+            $history = &$history[$subPath];
+        }
+
+        // Anything else is the history of a branch, which this value replaces
+        $history = $this->isHistoryOfValue($history) ? [...$history, $write] : [$write];
+    }
+
+    private function isHistoryOfValue(array $history): bool
+    {
+        return ($history[0] ?? null) instanceof History;
+    }
+
+    /**
+     * Sets every leaf of the nested array `$values`, overwriting existing values. A list is a leaf too, so it replaces
+     * the one that was there.
      */
     public function mergeArray(array $values, string $source = 'runtime'): self
     {
@@ -120,9 +148,9 @@ class DataTree
     ): self
     {
         foreach ($values as $index => $value) {
-            $index = $path === '' ? $index : $path . '.' . $index;
+            $index = $path === '' ? (string) $index : $path . '.' . $index;
 
-            if (is_array($value)) {
+            if (is_array($value) && !$this->isList($value, $index)) {
                 $this->setRecursively($value, $source, $index, $doOverwrite);
             }
             elseif ($doOverwrite || !$this->has($index)) {
@@ -131,6 +159,16 @@ class DataTree
         }
 
         return $this;
+    }
+
+    /**
+     * An empty array can be a list or a branch without values. It's a branch when there's one at the index already, so
+     * it doesn't remove the values in there.
+     */
+    private function isList(array $value, string $index): bool
+    {
+        return array_is_list($value)
+            && ($value !== [] || array_is_list((array) $this->getElse($index, [])));
     }
 
     /**
@@ -148,7 +186,7 @@ class DataTree
     }
 
     /**
-     * @return History[] Every write to the index, oldest first.
+     * @return History[] Every write to the index, oldest first. For an item of a list, those to the whole list.
      *
      * @throws IndexNotFoundInDataTree When nothing is stored at the index.
      * @throws HistoryNotAvailableInDataTree When the tree was restored from serialized data.
@@ -166,6 +204,10 @@ class DataTree
         $history = $this->history;
 
         foreach ($this->indexToPath($index) as $subPath) {
+            if ($this->isHistoryOfValue($history)) {
+                break;
+            }
+
             $history = $history[$subPath];
         }
 
